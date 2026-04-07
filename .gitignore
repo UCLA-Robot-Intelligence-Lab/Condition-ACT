@@ -1,0 +1,44 @@
+# Python
+**/__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+
+# Environments
+.env
+.venv
+venv/
+
+# Data & recordings (large files, not tracked)
+aloha-data/
+bird-data/
+data/
+libero_data/
+libero/datasets
+
+# Model outputs
+weights/
+checkpoints/
+normalization/
+normalization_stats*.npz
+*.pth
+final_loss_curve*.png
+loss_curves.png
+
+# Raw recording outputs at root
+*.mp4
+*.npy
+*.csv
+
+# AI configs
+.claude
+
+# macOS
+.DS_Store
+
+# Jupyter
+.ipynb_checkpoints/

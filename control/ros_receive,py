@@ -1,0 +1,156 @@
+#!/usr/bin/env python
+# This line tells the OS to execute the script using the python interpreter
+
+import rospy
+# Import the JointState message type
+from sensor_msgs.msg import JointState
+import csv
+import os
+
+# Define constants outside the function (recommended)
+# --- Make sure these names EXACTLY match the joint names in your ROS message ---
+TARGET_JOINTS = ['Joint1', 'Joint2', 'Joint3', 'Joint4', 'Joint5', 'Joint6', 'gripper'] # <<< ADJUST THESE NAMES!
+CSV_HEADER = ['timestamp'] + TARGET_JOINTS
+CSV_FILENAME = 'slave_left_joint_positions.csv' # You can change this filename
+# --- Callback Function ---
+# This function is called every time a new message is received on the subscribed topic
+
+def slave_left_joint_states_callback(msg, dir_to_save):
+    """
+    Callback function for receiving robot arm joint state feedback for slave_left.
+    Prints the received joint names, positions, and velocities.
+    """
+    rospy.loginfo("-----------------------------------")
+    rospy.loginfo("Received Slave Left Joint States:")
+
+    # Ensure the lists are of the same length before processing
+    if len(msg.name) == len(msg.position) == len(msg.velocity):
+        rospy.loginfo("  Joint Data:")
+        timestamp = msg.header.stamp.to_sec()
+        positions_this_message = {name: None for name in TARGET_JOINTS}
+        for name, position, velocity in zip(msg.name, msg.position, msg.velocity):
+            # Print each joint's name, position, and velocity
+            rospy.loginfo(f"    Joint: {name}, Position: {position:.4f}, Velocity: {velocity:.4f}")
+            # save the information somewhere maybe?
+            # csv file. Joint1-6 and then gripper on each row. Each timesec a column. The position data is in the table
+            
+            if name in TARGET_JOINTS:
+                positions_this_message[name] = position
+            # Add code that saves these data into dictionary
+        row_data = [timestamp] + [positions_this_message.get(j_name) for j_name in TARGET_JOINTS]
+
+        csv_filepath = os.path.join(dir_to_save, CSV_FILENAME)
+        try:
+            # Check if file needs header
+            file_exists = os.path.isfile(csv_filepath)
+            is_empty = file_exists and os.path.getsize(csv_filepath) == 0
+
+            # Open in append mode ('a'), create if doesn't exist
+            with open(csv_filepath, mode='a', newline='') as csvfile:
+                writer = csv.writer(csvfile)
+                # Write header only once
+                if not file_exists or is_empty:
+                    writer.writerow(CSV_HEADER)
+                # Write the actual data row
+                writer.writerow(row_data)
+
+        except IOError as e:
+            rospy.logerr(f"CSV Error - Could not write to file {csv_filepath}: {e}")
+        except Exception as e:
+            rospy.logerr(f"CSV Error - An unexpected error occurred: {e}")
+    else:
+        # Log a warning if the message structure is unexpected
+        rospy.logwarn("Received JointState message from /joint_states_slave_left with inconsistent list lengths.")
+
+    rospy.loginfo("-----------------------------------")
+
+
+# --- Main Listener Function ---
+def joint_state_listener_0():
+    """
+    Initializes the ROS node and sets up the subscriber for /joint_states_slave_left.
+    Keeps the node running to listen for messages.
+    """
+    # Initialize the ROS node.
+    # 'joint_state_listener' is the node name.
+    # 'anonymous=True' adds a unique suffix to the node name, allowing multiple instances.
+    rospy.init_node('slave_left_joint_state_listener', anonymous=True)
+    rospy.loginfo("ROS Slave Left Joint State Listener Node Initialized.")
+
+    # --- Subscriber ---
+    # Create a subscriber to the /joint_states_slave_left topic.
+    # Topic name: '/joint_states_slave_left'
+    # Message type: JointState from sensor_msgs
+    # Callback function: slave_left_joint_states_callback will be called for each incoming message
+    rospy.Subscriber('/joint_states_slave_left', JointState, slave_left_joint_states_callback)
+    rospy.loginfo("Subscriber created for topic: /joint_states_slave_left")
+
+    # --- Keep Node Alive ---
+    # rospy.spin() enters a loop that keeps the node alive and allows the
+    # callback functions to be executed when messages are received.
+    # It will exit when the node is shut down (e.g., by Ctrl+C).
+    rospy.loginfo("Node is spinning and listening for messages...")
+    rospy.spin()
+
+    # This part is reached when rospy.spin() exits
+    rospy.loginfo("Node shutting down.")
+
+def joint_state_listener(save_directory):
+    """
+    Initializes the ROS node and sets up the subscriber for /joint_states_slave_left.
+    Passes the specified save_directory to the callback function.
+    Keeps the node running to listen for messages.
+
+    Args:
+        save_directory (str): The directory path where data should be saved.
+    """
+    # Initialize the ROS node.
+    rospy.init_node('slave_left_joint_state_listener', anonymous=True)
+    rospy.loginfo("ROS Slave Left Joint State Listener Node Initialized.")
+
+    # --- ADDED: Validate and Create Save Directory ---
+    try:
+        # Create the directory if it doesn't exist.
+        # exist_ok=True prevents an error if the directory already exists.
+        os.makedirs(save_directory, exist_ok=True)
+        rospy.loginfo(f"Ensured save directory exists: {save_directory}")
+    except OSError as e:
+        # Log an error and exit if the directory cannot be created (e.g., permission issues)
+        rospy.logerr(f"Failed to create directory '{save_directory}': {e}")
+        return # Stop initialization if directory is invalid
+    # -------------------------------------------------
+
+    # --- Subscriber ---
+    # Create a subscriber to the /joint_states_slave_left topic.
+    # We now use a lambda function as the callback.
+    # This lambda takes the 'msg' (provided by rospy.Subscriber) and calls
+    # your actual callback, passing BOTH 'msg' and the 'save_directory' variable.
+    rospy.Subscriber(
+        '/joint_states_slave_left',  # Topic name
+        JointState,                  # Message type
+        lambda msg: slave_left_joint_states_callback(msg, save_directory) # MODIFIED: Use lambda
+    )
+    rospy.loginfo(f"Subscriber created for topic /joint_states_slave_left, saving to {save_directory}")
+
+    # --- Keep Node Alive ---
+    rospy.loginfo("Node is spinning and listening for messages...")
+    rospy.spin()
+
+    # This part is reached when rospy.spin() exits
+    rospy.loginfo("Node shutting down.")
+
+
+# --- Script Entry Point ---
+if __name__ == '__main__':
+    # This block is executed when the script is run directly.
+    try:
+        # Call the main listener function
+        joint_state_listener('~/data')
+    except rospy.ROSInterruptException:
+        # Catch an exception that is raised when the node receives a shutdown signal (like Ctrl+C).
+        rospy.loginfo("ROS Interrupt Exception caught. Node shutting down.")
+    except Exception as e:
+        # Catch any other unexpected exceptions.
+        rospy.logerr(f"An unexpected error occurred: {e}")
+
+    rospy.loginfo("Script finished.")
